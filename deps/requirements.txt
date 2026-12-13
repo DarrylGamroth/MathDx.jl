@@ -1,0 +1,2 @@
+# NVIDIA's CUDA 13 wheel for Linux x86-64
+nvidia-libmathdx-cu13==0.5.0.7 --hash=sha256:ac85a9785d7d352fd0581f4e68e41387d2a301f89fb1fe1368de8d5d328e8685

@@ -1,0 +1,28 @@
+name = "MathDx"
+uuid = "f3fb4d66-6309-4064-a096-5532b5a125f4"
+version = "0.1.0"
+
+[deps]
+AbstractFFTs = "621f4979-c628-5d54-868e-fcf4e3e8185c"
+CUDACore = "bd0ed864-bdfe-4181-a5ed-ce625a5fdea2"
+GPUCompiler = "61eb1bfa-7361-4325-ad38-22787b887f55"
+LLVM = "929cbde3-209d-540e-8aea-75f648917ca0"
+Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
+
+[compat]
+AbstractFFTs = "1.5"
+CUDACore = "~6.6"
+GPUCompiler = "2.29"
+LLVM = "10"
+julia = "1.10"
+
+[extras]
+Random123 = "74087812-796a-5b5d-8853-05524746bad3"
+cuBLAS = "182d3088-87b7-4494-8cad-fc6afaa545bc"
+Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
+cuFFT = "533571aa-0936-420e-b4be-9c66f5f626ca"
+
+[targets]
+test = ["Test", "Random123", "cuBLAS", "cuFFT"]
