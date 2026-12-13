@@ -170,3 +170,17 @@ end
     @test single(out, x, z) === out
     @test Array(out) ≈ ref[:, :, 1] rtol=5f-6
 end
+
+@testset "Fused GEMM and length $n FFT" for (n, batch) in ((120, 8), (255, 2))
+    rng = Xoshiro(42)
+    a = CuArray(randn(rng, Float32, n, 8))
+    b = CuArray(randn(rng, Float32, 8, batch))
+    out = similar(a, ComplexF32, n, batch)
+    plan = MathDx.plan_gemm_fft(out, a, b)
+    expected = cuFFT.fft(complex.(a * b), 1)
+    plan(out, a, b)
+    @test Array(out) ≈ Array(expected) rtol=5f-6
+    fill!(out, NaN32)
+    check_single_launch(() -> plan(out, a, b))
+    @test Array(out) ≈ Array(expected) rtol=5f-6
+end

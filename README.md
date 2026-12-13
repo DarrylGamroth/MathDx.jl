@@ -194,6 +194,10 @@ synchronize()
 ```
 
 Each column is one contiguous transform. Use a vector for one transform.
+Lengths in `2:4096` can include non-powers of two, such as 120 and 255.
+The [libMathDx planner](https://docs.nvidia.com/cuda/libmathdx/0.5.0/cufftdx.html)
+determines support for a given length, block layout and GPU. An internally
+padded transform can require more shared memory than its input occupies.
 The number of transforms must be divisible by `ffts_per_block`. Pass the
 same array twice for an in-place transform. Both `direction=:forward` and
 `direction=:inverse` are unnormalized, so a round trip multiplies by the length.
@@ -268,9 +272,10 @@ a CUDA graph with fixed arguments repeats the same spectrum on each replay.
 
 For a tuple, `MathDx.traits(p)` reports the launch dimensions, dynamic shared
 bytes and individual traits in `stages`. Philox adapts to the block shape.
-When the suggested dimensions differ, the planner uses the largest suggested
-thread count to choose a common layout. It adjusts FFT elements per thread
-and GEMM block dimensions, then checks the traits returned by libMathDx.
+When the suggested dimensions differ, the planner uses the FFT layouts
+reported by libMathDx to select a common block width near the largest
+suggested thread count. Internally padded FFTs retain their default layout.
+The planner checks the resulting FFT and GEMM dimensions before launch.
 For multiple FFTs, keep the same number of transforms per block. Planning
 can still fail if the chosen shape is unsupported or exceeds hardware limits.
 This heuristic does not search all layouts.

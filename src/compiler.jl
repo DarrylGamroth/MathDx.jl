@@ -50,20 +50,21 @@ function operation(op, sm, version, compiler, threads=nothing; traits_only=false
     return obj
 end
 
-fft_length(::BlockFFT{N}) where {N} = N
-
-# Keep each FFT batch on the y axis. Choose a power-of-two x dimension that
-# divides every transform, starting from the largest suggested thread count.
-function common_threads(ops, stages)
-    dims = [s.threads for (op, s) in zip(ops, stages) if !(op isa Philox4)]
-    isempty(dims) && return first(stages).threads
+# Keep FFT batches on the y axis. Choose a common FFT layout close to the
+# largest suggested thread count, then check that GEMM accepts it.
+function common_threads(ops, defaults)
+    dims = [s.traits.threads for (op, s) in zip(ops, defaults) if !(op isa Philox4)]
+    isempty(dims) && return first(defaults).traits.threads
     allequal(dims) && return first(dims)
-    batches = [s.ffts_per_block for (op, s) in zip(ops, stages) if op isa BlockFFT]
-    isempty(batches) && return argmax(prod, dims)
-    allequal(batches) || throw(DimensionMismatch("Fused FFTs need the same FFTs per block"))
-    y = first(batches)
-    shortest = minimum(fft_length(op) for op in ops if op isa BlockFFT)
-    x = min(shortest, nextpow(2, cld(maximum(prod, dims), y)))
+    ffts = [s for (op, s) in zip(ops, defaults) if op isa BlockFFT]
+    isempty(ffts) && return argmax(prod, dims)
+    y = first(ffts).traits.ffts_per_block
+    all(s -> s.traits.ffts_per_block == y, ffts) ||
+        throw(DimensionMismatch("Fused FFTs need the same FFTs per block"))
+    widths = intersect((s.widths for s in ffts)...)
+    isempty(widths) && throw(DimensionMismatch("Fused FFTs have no common block layout"))
+    target = nextpow(2, cld(maximum(prod, dims), y))
+    x = argmin(w -> abs(w - target), widths)
     return (x, y, 1)
 end
 
@@ -91,12 +92,12 @@ function kernel_inputs(op, sm, version, compiler, workspace)
     ops = op isa Tuple ? op : (op,)
     if op isa Tuple
         defaults = map(ops) do d
-            operation(d, sm, version, compiler; traits_only=true).traits
+            operation(d, sm, version, compiler; traits_only=true)
         end
         threads = common_threads(ops, defaults)
         prod(threads) <= 1024 || throw(DimensionMismatch("Too many threads for $threads"))
         objects = map(ops, defaults) do d, stage
-            if d isa Philox4 || stage.threads == threads
+            if d isa Philox4 || stage.traits.threads == threads
                 return operation(d, sm, version, compiler)
             end
             tuned = operation(d, sm, version, compiler, threads)

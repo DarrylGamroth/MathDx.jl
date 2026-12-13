@@ -16,7 +16,8 @@ include("../examples/spectrum.jl")
 end
 
 @testset "Descriptor validation" begin
-    @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 255)
+    @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 1)
+    @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 4097)
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 256; direction=:unknown)
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 256; ffts_per_block=0)
     @test_throws ArgumentError MathDx.BlockGEMM(Float32, (4, -1, 4))
@@ -42,14 +43,14 @@ function check_allocations(p, args...)
     @info "Warmed host launch (bytes)" op planned direct
 end
 
-function check_fft(batch)
-    x = ComplexF32[complex(sin(i * j), cos(i - 3j)) for i in 1:256, j in 1:8]
+function check_fft(n, batch)
+    x = ComplexF32[complex(sin(i * j), cos(i - 3j)) for i in 1:n, j in 1:8]
     input = CuArray(x)
     out = similar(input)
-    op = MathDx.BlockFFT(ComplexF32, 256; ffts_per_block=batch)
+    op = MathDx.BlockFFT(ComplexF32, n; ffts_per_block=batch)
     p = MathDx.plan(op, out, input)
     @test MathDx.traits(p).ffts_per_block == batch
-    @test MathDx.traits(p).shmem >= sizeof(ComplexF32) * 256 * batch
+    @test MathDx.traits(p).shmem >= sizeof(ComplexF32) * n * batch
     @test MathDx.plan(op, out, input).compiled.code.image === p.compiled.code.image
     @test p(out, input) === out
     ref = Array(cuFFT.fft(input, 1))
@@ -60,15 +61,15 @@ function check_fft(batch)
     graph = instantiate(capture(() -> p(out, input)))
     launch(graph)
     @test Array(out) ≈ ref rtol=5f-6
-    @test_throws DimensionMismatch p(similar(out, 255, 8), input)
+    @test_throws DimensionMismatch p(similar(out, n - 1, 8), input)
     if batch > 1
-        short = similar(input, 256, batch - 1)
+        short = similar(input, n, batch - 1)
         @test_throws DimensionMismatch p(short, short)
     else
-        inv = MathDx.BlockFFT(ComplexF32, 256; direction=:inverse)
+        inv = MathDx.BlockFFT(ComplexF32, n; direction=:inverse)
         backward = MathDx.plan(inv, out, out)
         backward(out, out)
-        @test Array(out) ≈ 256 .* x rtol=5f-6
+        @test Array(out) ≈ n .* x rtol=5f-6
     end
 end
 
@@ -93,8 +94,9 @@ function check_gemm(m, n, k, batches)
 end
 
 @testset "MathDx block operations" begin
-    @testset "FFT, $batch per block" for batch in (1, 4)
-        check_fft(batch)
+    cases = ((256, 1), (256, 4), (120, 1), (120, 4), (255, 1))
+    @testset "Length $n FFT, $batch per block" for (n, batch) in cases
+        check_fft(n, batch)
     end
     @testset "GEMM" begin
         check_gemm(32, 32, 16, 3)
