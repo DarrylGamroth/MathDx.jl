@@ -1,0 +1,11 @@
+# NVIDIA libMathDx 0.5.0.7, from the upstream redistrib_0.5.0.json manifest.
+[[libmathdx]]
+arch = "x86_64"
+os = "linux"
+libc = "glibc"
+lazy = true
+git-tree-sha1 = "1e00f58e5f946fbcbbc347e4b99f2d4f84c93cff"
+
+    [[libmathdx.download]]
+    url = "https://developer.download.nvidia.com/compute/libmathdx/redist/libmathdx/linux-x86_64/libmathdx-linux-x86_64-0.5.0.7-archive.tar.xz"
+    sha256 = "4f85c104aab135ce8e47f1ada7a3625c07f5751a1595b2cf20ec36c069787c94"

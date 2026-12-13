@@ -5,6 +5,16 @@ import cuFFT
 
 include("../examples/spectrum.jl")
 
+@testset "Library discovery" begin
+    @test MathDx.library[] == C_NULL
+    withenv("MATHDX_LIBRARY" => "/custom/libmathdx.so.0") do
+        @test MathDx.library_path() == "/custom/libmathdx.so.0"
+    end
+    @test MathDx.library[] == C_NULL
+    @test v"0.5" <= MathDx.library_version() < v"0.6"
+    @test MathDx.library[] != C_NULL
+end
+
 @testset "Descriptor validation" begin
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 255)
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 256; direction=:unknown)

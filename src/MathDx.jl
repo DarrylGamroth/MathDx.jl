@@ -1,6 +1,7 @@
 module MathDx
 
 using CUDACore
+using LazyArtifacts: LazyArtifacts, @artifact_str
 import AbstractFFTs
 import LinearAlgebra: mul!
 import GPUCompiler

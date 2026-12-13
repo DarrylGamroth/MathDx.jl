@@ -10,6 +10,10 @@ Use Linux x86-64, an NVIDIA GPU supported by both MathDx and CUDA 13.5, and
 a compatible driver. Use the CUDA compiler artifacts selected by CUDACore.
 The prototype uses internal APIs from CUDACore 6.6 and GPUCompiler 2.29.
 
+Starting with v0.1.1, Julia can fetch libMathDx on first use. Python and
+pip are optional. Review [NVIDIA's SDK license](https://developer.download.nvidia.com/compute/libmathdx/redist/libmathdx/LICENSE.txt)
+before downloading or using the SDK.
+
 ### Install from the Julia registry
 
 With General already installed, add [DarrylGamrothRegistry](https://github.com/DarrylGamroth/PackageRegistry)
@@ -21,26 +25,42 @@ Pkg.Registry.add(url="https://github.com/DarrylGamroth/PackageRegistry.git")
 Pkg.add("MathDx")
 ```
 
-Install the native library separately. If you use the registry, the pinned
-requirements file is available at `pkgdir(MathDx, "deps", "requirements.txt")`
-after `using MathDx`. Pass that path to pip in place of `deps/requirements.txt`
-in the command below.
+For an existing installation, run `Pkg.update("MathDx")` and restart Julia.
 
 ### Run from a checkout
 
-From this directory, install NVIDIA's pinned [libMathDx CUDA 13 wheel](https://pypi.org/project/nvidia-libmathdx-cu13/0.5.0.7/)
-in a private cache and instantiate the Julia environment.
-
 ```sh
-python3 -m pip install --no-deps --only-binary=:all: --require-hashes \
-    --target "$HOME/.cache/mathdx/0.5.0.7" -r deps/requirements.txt
 julia --project -e 'using Pkg; Pkg.instantiate()'
 julia --project examples/spectrum.jl
 ```
 
-An existing libMathDx 0.5 installation also works by setting `MATHDX_LIBRARY`
-to the full path of `libmathdx.so.0` before starting Julia. The binary remains
-under NVIDIA's license. Python is only used to install the wheel.
+### Native library discovery
+
+Importing MathDx leaves the libMathDx artifact untouched. At first use, the
+package loads NVRTC from the compiler selected by CUDACore, then looks for
+libMathDx in the following order.
+
+1. `MATHDX_LIBRARY`, if set. Use the full path to a compatible
+   `libmathdx.so.0` before starting Julia. An invalid override fails explicitly.
+2. The v0.1.0 wheel cache at `~/.cache/mathdx/0.5.0.7/nvidia/cu13/lib`.
+3. The system dynamic loader's search path for `libmathdx.so.0`.
+4. The lazy [Julia artifact](Artifacts.toml) for Linux x86-64 with glibc.
+   Julia fetches and caches NVIDIA's 0.5.0.7 archive (about 27 MB).
+   The artifact pins both the [upstream SHA-256](https://developer.download.nvidia.com/compute/libmathdx/redist/redistrib_0.5.0.json)
+   and the unpacked Git tree hash.
+
+For offline jobs, prefetch the artifact on a connected machine using the
+same Julia depot. This explicitly selects the artifact even if another
+installation is available.
+
+```julia
+using MathDx
+sdk = MathDx.artifact_dir()
+```
+
+The directory contains the native library, headers and NVIDIA's license.
+The [MIT license](LICENSE) covers the original Julia code. NVIDIA's SDK
+remains under its own terms. See [third-party notices](NOTICE.md).
 
 ## Choosing MathDx
 
@@ -331,7 +351,8 @@ Regenerate the selected C bindings after checking any header changes.
 
 ```sh
 julia --project=gen -e 'using Pkg; Pkg.instantiate()'
-julia --project=gen gen/wrap.jl "$HOME/.cache/mathdx/0.5.0.7/nvidia/cu13/include"
+sdk=$(julia --project -e 'using MathDx; print(MathDx.artifact_dir())')
+julia --project=gen gen/wrap.jl "$sdk/include"
 ```
 
 ### Prototype measurements
@@ -359,8 +380,8 @@ a 512-point FFT, both with 64 threads per block on this GPU. Its reference
 used CPU matrix multiplication and cuFFT. Both pipelines used a relative
 tolerance of 5 × 10⁻⁶.
 
-On this GPU, `Pkg.test()` passed 191 checks on Julia 1.13.5 and 185 on
-Julia 1.10.14. Raw Philox output matched Random123 bit for bit, including
+Using the libMathDx artifact on this GPU, `Pkg.test()` passed 196 checks
+on Julia 1.13.5 and 190 on Julia 1.10.14. Raw Philox output matched Random123 bit for bit, including
 nonzero seeds, subsequences and offsets. CUDA graph replay matched uncaptured
 draws across successive launches and after reseeding. A separate GPU check
 confirmed that a draw past the subsequence limit left the destination

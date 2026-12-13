@@ -1,14 +1,34 @@
 const library = Ref{Ptr{Cvoid}}(C_NULL)
 const plan_lock = ReentrantLock()
 
+"""
+    artifact_dir()
+
+Fetch the pinned NVIDIA libMathDx archive if necessary and return its SDK directory.
+Use this to prefetch for offline runs or access the matching headers. The archive
+includes NVIDIA's license in `LICENSE`. This always selects the Julia artifact,
+independent of `MATHDX_LIBRARY`.
+"""
+function artifact_dir()
+    return joinpath(artifact"libmathdx", "libmathdx-linux-x86_64-0.5.0.7-archive")
+end
+
+function library_path()
+    haskey(ENV, "MATHDX_LIBRARY") && return ENV["MATHDX_LIBRARY"]
+    # Preserve the wheel cache and loader search path used by v0.1.0.
+    cached = joinpath(homedir(), ".cache", "mathdx", "0.5.0.7", "nvidia", "cu13",
+                      "lib", "libmathdx.so.0")
+    isfile(cached) && return cached
+    system = Libdl.find_library("libmathdx.so.0")
+    isempty(system) || return system
+    return joinpath(artifact_dir(), "lib", "libmathdx.so.0")
+end
+
 function symbol(name)
     if library[] == C_NULL
-        # The NVIDIA wheel dynamically depends on the toolkit's NVRTC.
+        # Load the matching NVRTC before probing for an installed libMathDx.
         Libdl.dlopen(CUDACore.CUDA_Compiler.libnvrtc)
-        cached = joinpath(homedir(), ".cache", "mathdx", "0.5.0.7", "nvidia", "cu13",
-                          "lib", "libmathdx.so.0")
-        path = get(ENV, "MATHDX_LIBRARY", isfile(cached) ? cached : "libmathdx.so.0")
-        library[] = Libdl.dlopen(path)
+        library[] = Libdl.dlopen(library_path())
     end
     return Libdl.dlsym(library[], name)
 end
