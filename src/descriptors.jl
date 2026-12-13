@@ -59,7 +59,7 @@ struct BlockFFT{N,Direction,B} <: BlockOp end
 
 function BlockFFT(::Type{ComplexF32}, n::Integer; direction=:forward, ffts_per_block=1)
     direction in (:forward, :inverse) || throw(ArgumentError("Invalid FFT direction"))
-    n in 2:4096 && ispow2(n) || throw(ArgumentError("Expected a power of two in 2:4096"))
+    n in 2:4096 || throw(ArgumentError("Expected an FFT length in 2:4096"))
     ffts_per_block isa Integer && 1 <= ffts_per_block <= 1024 ||
         throw(ArgumentError("Invalid FFTs per block"))
     return BlockFFT{Int(n),direction,Int(ffts_per_block)}()
@@ -70,7 +70,8 @@ function generate(op, sm, threads=nothing; traits_only=false)
     check(create(op, h))
     try
         traits = configure(op, h[], sm, threads)
-        traits_only && return (; traits, lto=nothing)
+        widths = fft_widths(op, h[], traits)
+        traits_only && return (; traits, widths, lto=nothing)
         code = Ref{Int64}()
         check(commondxCreateCode(code))
         try
@@ -80,7 +81,7 @@ function generate(op, sm, threads=nothing; traits_only=false)
             check(commondxGetCodeLTOIRSize(code[], n))
             lto = Vector{UInt8}(undef, n[])
             check(commondxGetCodeLTOIR(code[], n[], lto))
-            return (; traits, lto)
+            return (; traits, widths, lto)
         finally
             check(commondxDestroyCode(code[]))
         end
@@ -98,6 +99,24 @@ function fft_trait(h, key)
     value = Ref{Int64}()
     check(cufftdxGetTraitInt64(h, key, value))
     return value[]
+end
+
+fft_widths(op, h, traits) = ()
+
+# Query legal x dimensions while the descriptor is live. Divisibility alone
+# is insufficient. For example, a 120-point FFT may allow 30 or 60 elements
+# per thread but not 15. For internal padding, preserve the native layout
+# because N / threads.x no longer gives the library's elements per thread.
+function fft_widths(::BlockFFT{N}, h, traits) where {N}
+    x = traits.threads[1]
+    x * traits.elements_per_thread == N || return (x,)
+    knob = Ref{Cint}(CUFFTDX_KNOB_ELEMENTS_PER_THREAD)
+    count = Ref{Csize_t}()
+    check(cufftdxGetKnobInt64Size(h, 1, knob, count))
+    elements = Vector{Int64}(undef, count[])
+    check(cufftdxGetKnobInt64s(h, 1, knob, count[], elements))
+    widths = [N ÷ e for e in elements if e > 0 && N % e == 0]
+    return Tuple(unique!(push!(widths, x)))
 end
 
 function configure(op::BlockFFT{N,D,B}, h, sm, threads) where {N,D,B}

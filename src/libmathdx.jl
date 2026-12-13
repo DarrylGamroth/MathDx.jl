@@ -66,6 +66,7 @@ const CUFFTDX_OPERATOR_EXECUTION = 5
 const CUFFTDX_OPERATOR_FFTS_PER_BLOCK = 6
 const CUFFTDX_OPERATOR_ELEMENTS_PER_THREAD = 7
 const CUFFTDX_OPERATOR_API = 10
+const CUFFTDX_KNOB_ELEMENTS_PER_THREAD = 0
 const CUFFTDX_TRAIT_ELEMENTS_PER_THREAD = 4
 const CUFFTDX_TRAIT_STORAGE_SIZE = 5
 const CUFFTDX_TRAIT_BLOCK_DIM = 7
@@ -80,6 +81,16 @@ end
 function cufftdxSetOptionStr(handle, opt, value)
     return ccall(symbol(:cufftdxSetOptionStr), Cint,
                  (Int64, Cint, Cstring,), handle, opt, value)
+end
+
+function cufftdxGetKnobInt64Size(handle, num_knobs, knobs_ptr, size)
+    return ccall(symbol(:cufftdxGetKnobInt64Size), Cint,
+                 (Int64, Csize_t, Ptr{Cint}, Ptr{Csize_t},), handle, num_knobs, knobs_ptr, size)
+end
+
+function cufftdxGetKnobInt64s(handle, num_knobs, knobs_ptr, size, values)
+    return ccall(symbol(:cufftdxGetKnobInt64s), Cint,
+                 (Int64, Csize_t, Ptr{Cint}, Csize_t, Ptr{Int64},), handle, num_knobs, knobs_ptr, size, values)
 end
 
 function cufftdxSetOperatorInt64(handle, op, value)

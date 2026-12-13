@@ -7,6 +7,7 @@ mathdxGetVersionEx commondxCreateCode commondxDestroyCode commondxSetCodeOptionI
 commondxGetCodeLTOIRSize commondxGetCodeLTOIR commondxStatusToStr
 commondxGetLastErrorStrSize commondxGetLastErrorStr
 cufftdxGetTraitInt64 cublasdxSetOperatorInt64s
+cufftdxGetKnobInt64Size cufftdxGetKnobInt64s
 curanddxCreateDescriptor curanddxDestroyDescriptor curanddxSetOperatorInt64
 curanddxGetTraitInt64 curanddxGetTraitStr curanddxGetTraitStrSize curanddxFinalizeCode
 """))
@@ -26,6 +27,7 @@ CUFFTDX_OPERATOR_EXECUTION CUFFTDX_OPERATOR_FFTS_PER_BLOCK CUFFTDX_OPERATOR_API
 CUFFTDX_OPERATOR_ELEMENTS_PER_THREAD CUBLASDX_OPERATOR_BLOCK_DIM
 CUFFTDX_TRAIT_BLOCK_DIM CUFFTDX_TRAIT_SHARED_MEMORY_SIZE CUFFTDX_TRAIT_FFTS_PER_BLOCK
 CUFFTDX_TRAIT_ELEMENTS_PER_THREAD CUFFTDX_TRAIT_STORAGE_SIZE
+CUFFTDX_KNOB_ELEMENTS_PER_THREAD
 CUBLASDX_API_SMEM CUBLASDX_FUNCTION_MM CUBLASDX_TYPE_REAL CUBLASDX_ARRANGEMENT_COL_MAJOR
 CUBLASDX_OPERATOR_FUNCTION CUBLASDX_OPERATOR_SIZE CUBLASDX_OPERATOR_PRECISION
 CUBLASDX_OPERATOR_TYPE CUBLASDX_OPERATOR_SM CUBLASDX_OPERATOR_EXECUTION
@@ -52,7 +54,7 @@ function julia_type(t)
         return "Int64"
     t in ("int", "commondxOption", "commondxStatusType", "cublasdxOperatorType",
           "cufftdxOperatorType", "cublasdxTraitType", "cufftdxTraitType", "curanddxOperatorType",
-          "curanddxTraitType") && return "Cint"
+          "curanddxTraitType", "cufftdxKnobType") && return "Cint"
     return Dict("size_t" => "Csize_t", "void" => "Cvoid", "char" => "UInt8")[t]
 end
 
