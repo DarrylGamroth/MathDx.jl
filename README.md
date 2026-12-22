@@ -108,7 +108,12 @@ z = q * x
 ldiv!(x, q, z)
 ```
 
-These plans accept ComplexF32 vectors and matrices of the planned shape.
+These plans accept ComplexF32 and ComplexF64 vectors and matrices of the
+planned shape and precision. Block lengths from 2 through 4096 can be
+requested, including non-powers of two such as 960 and 1152. Actual support
+depends on the libMathDx descriptor, GPU and block resources. Planning fails
+if a requested configuration cannot run. Double precision uses at least
+16 bytes of shared memory per element across all transforms in the block.
 Specify dimension 1 for matrices. The default for a matrix in AbstractFFTs
 requests a multidimensional FFT, which this prototype rejects. Use `fft`,
 `ifft` or `bfft`, the corresponding `!` variants, or their `plan_` forms.

@@ -9,7 +9,7 @@ Pass shared-memory pointers. FFT overwrites the contiguous complex buffer.
 GEMM overwrites C and takes pointers to both Float32 scalars and all three
 column-major matrices. All threads must participate and synchronize around the call.
 """
-@generated function execute!(::Op, data::SharedPtr{ComplexF32}) where {Op<:BlockFFT}
+@generated function execute!(::Op, data::SharedPtr{T}) where {N,D,B,T,Op<:BlockFFT{N,D,B,T}}
     name = device_symbol(Op())
     ir = """
         declare void @$name(i8*)
@@ -19,7 +19,7 @@ column-major matrices. All threads must participate and synchronize around the c
             ret void
         }
         """
-    return :(Base.llvmcall(($ir, "entry"), Cvoid, Tuple{SharedPtr{ComplexF32}}, data))
+    return :(Base.llvmcall(($ir, "entry"), Cvoid, Tuple{SharedPtr{$T}}, data))
 end
 
 @inline function block_lane()
@@ -75,8 +75,8 @@ end
 """Return the block's shared FFT buffer, flattened in transform order."""
 @inline shared_array(op::BlockFFT) = fft_tile(op, 0)
 @inline shared_array(p::Placed{<:BlockFFT,O}) where {O} = fft_tile(p.op, O)
-@inline fft_tile(op::BlockFFT{N,D,B}, base) where {N,D,B} =
-    tile(Val(:fft), op, ComplexF32, (N * B,), 0, base)
+@inline fft_tile(op::BlockFFT{N,D,B,T}, base) where {N,D,B,T} =
+    tile(Val(:fft), op, T, (N * B,), 0, base)
 
 """Return disjoint shared matrices A, B and C for the block's matrix product."""
 @inline shared_arrays(op::BlockGEMM) = gemm_tiles(op, 0)
@@ -143,7 +143,7 @@ end
     sync_threads()
     if scaled
         @inbounds for i in lane_indices(x)
-            x[i] *= inv(Float32(N))
+            x[i] *= inv(real(eltype(x))(N))
         end
         sync_threads()
     end
@@ -190,7 +190,7 @@ scaled_fft_kernel!(op, output, input) = fft_to_global!(op, output, input, true)
     sync_threads()
     base = tile_start(x)
     @inbounds for i in lane_indices(x)
-        output[base + i] = scaled ? x[i] * inv(Float32(N)) : x[i]
+        output[base + i] = scaled ? x[i] * inv(real(eltype(x))(N)) : x[i]
     end
     return
 end

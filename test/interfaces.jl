@@ -115,3 +115,26 @@ end
     inverse(output, input; blocks=1)
     @test Array(output) ≈ Array(ifft(input, 1)) rtol=5f-6
 end
+
+@testset "Block FFT lengths and precision" begin
+    for (T, n) in ((ComplexF32, 960), (ComplexF64, 256), (ComplexF64, 1152))
+        x = T[cis(i * j / 13) + 0.1im * cos(i) for i in 1:n, j in 1:4]
+        input = CuArray(x)
+        ref = Array(fft(input, 1))
+        tol = T === ComplexF32 ? 5f-6 : 2e-12
+        p = plan_fft(MathDx.block(input), 1)
+        @test p isa AbstractFFTs.Plan{T}
+        @test MathDx.traits(p).shmem >= n * sizeof(T)
+        out = p * input
+        graph = instantiate(capture(() -> mul!(out, p, input)))
+        fill!(out, T(NaN))
+        launch(graph)
+        @test Array(out) ≈ ref rtol=tol
+        @test Array(input) == x
+        @test inv(inv(p)) === p
+        @test Array(inv(p) * out) ≈ x rtol=tol
+        @test Array(MathDx.plan_bfft!(out, 1) * out) ≈ n .* x rtol=tol
+        wrong = similar(input, T === ComplexF32 ? ComplexF64 : ComplexF32)
+        @test_throws ArgumentError mul!(wrong, p, input)
+    end
+end
