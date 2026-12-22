@@ -54,15 +54,21 @@ end
 
 abstract type BlockOp end
 
-"""A block-wide complex Float32 FFT. Both directions are unnormalized."""
-struct BlockFFT{N,Direction,B} <: BlockOp end
+const FFTElement = Union{ComplexF32,ComplexF64}
+fft_precision(::Type{ComplexF32}) = COMMONDX_PRECISION_F32
+fft_precision(::Type{ComplexF64}) = COMMONDX_PRECISION_F64
 
-function BlockFFT(::Type{ComplexF32}, n::Integer; direction=:forward, ffts_per_block=1)
+"""A block-wide ComplexF32 or ComplexF64 FFT. Both directions are unnormalized.
+Lengths in 2:4096 are candidates. Planning checks device and library support.
+"""
+struct BlockFFT{N,Direction,B,T<:FFTElement} <: BlockOp end
+
+function BlockFFT(::Type{T}, n::Integer; direction=:forward, ffts_per_block=1) where {T<:FFTElement}
     direction in (:forward, :inverse) || throw(ArgumentError("Invalid FFT direction"))
-    n in 2:4096 && ispow2(n) || throw(ArgumentError("Expected a power of two in 2:4096"))
+    n in 2:4096 || throw(ArgumentError("Expected a length in 2:4096"))
     ffts_per_block isa Integer && 1 <= ffts_per_block <= 1024 ||
         throw(ArgumentError("Invalid FFTs per block"))
-    return BlockFFT{Int(n),direction,Int(ffts_per_block)}()
+    return BlockFFT{Int(n),direction,Int(ffts_per_block),T}()
 end
 
 function generate(op, sm, threads=nothing; traits_only=false)
@@ -89,7 +95,7 @@ function generate(op, sm, threads=nothing; traits_only=false)
     end
 end
 
-device_symbol(::BlockFFT{N,D,B}) where {N,D,B} = "mathdx_fft_$(N)_$(D)_$B"
+device_symbol(::BlockFFT{N,D,B,T}) where {N,D,B,T} = "mathdx_fft_$(N)_$(D)_$(B)_$(sizeof(T))"
 create(::BlockFFT, h) = cufftdxCreateDescriptor(h)
 destroy(::BlockFFT, h) = cufftdxDestroyDescriptor(h)
 finalize_code(::BlockFFT, code, h) = cufftdxFinalizeCode(code, h)
@@ -100,13 +106,13 @@ function fft_trait(h, key)
     return value[]
 end
 
-function configure(op::BlockFFT{N,D,B}, h, sm, threads) where {N,D,B}
+function configure(op::BlockFFT{N,D,B,T}, h, sm, threads) where {N,D,B,T}
     direction = D === :forward ? CUFFTDX_DIRECTION_FORWARD : CUFFTDX_DIRECTION_INVERSE
     for (key, value) in (
         (CUFFTDX_OPERATOR_SIZE, N),
         (CUFFTDX_OPERATOR_TYPE, CUFFTDX_TYPE_C2C),
         (CUFFTDX_OPERATOR_DIRECTION, direction),
-        (CUFFTDX_OPERATOR_PRECISION, COMMONDX_PRECISION_F32),
+        (CUFFTDX_OPERATOR_PRECISION, fft_precision(T)),
         (CUFFTDX_OPERATOR_EXECUTION, COMMONDX_EXECUTION_BLOCK),
         (CUFFTDX_OPERATOR_SM, sm),
         (CUFFTDX_OPERATOR_FFTS_PER_BLOCK, B),
@@ -125,7 +131,7 @@ function configure(op::BlockFFT{N,D,B}, h, sm, threads) where {N,D,B}
     check(cufftdxGetTraitInt64s(h, CUFFTDX_TRAIT_BLOCK_DIM, 3, dims))
     shmem = fft_trait(h, CUFFTDX_TRAIT_SHARED_MEMORY_SIZE)
     fft_trait(h, CUFFTDX_TRAIT_FFTS_PER_BLOCK) == B || error("Unexpected FFT batch size")
-    return (; threads=Tuple(dims), shmem=max(shmem, N * B * sizeof(ComplexF32)),
+    return (; threads=Tuple(dims), shmem=max(shmem, N * B * sizeof(T)),
             ffts_per_block=B,
             elements_per_thread=fft_trait(h, CUFFTDX_TRAIT_ELEMENTS_PER_THREAD),
             storage_size=fft_trait(h, CUFFTDX_TRAIT_STORAGE_SIZE))

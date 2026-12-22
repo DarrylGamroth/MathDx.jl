@@ -55,8 +55,8 @@ struct Plan{P}
 end
 traits(p::Plan) = traits(p.compiled)
 
-function block_count(::BlockFFT{N,D,B}, out::CuArray{ComplexF32,R},
-                     input::CuArray{ComplexF32,R}) where {N,D,B,R}
+function block_count(::BlockFFT{N,D,B,T}, out::CuArray{T,R},
+                     input::CuArray{T,R}) where {N,D,B,T,R}
     size(out) == size(input) && size(input, 1) == N && R in (1, 2) ||
         throw(DimensionMismatch("Expected matching length-$N vectors or $N-row matrices"))
     count = size(input, 2)

@@ -1,6 +1,6 @@
 name = "MathDx"
 uuid = "f3fb4d66-6309-4064-a096-5532b5a125f4"
-version = "0.1.1"
+version = "0.1.2"
 
 [deps]
 AbstractFFTs = "621f4979-c628-5d54-868e-fcf4e3e8185c"

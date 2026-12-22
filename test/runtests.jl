@@ -16,7 +16,7 @@ include("../examples/spectrum.jl")
 end
 
 @testset "Descriptor validation" begin
-    @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 255)
+    @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 4097)
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 256; direction=:unknown)
     @test_throws ArgumentError MathDx.BlockFFT(ComplexF32, 256; ffts_per_block=0)
     @test_throws ArgumentError MathDx.BlockGEMM(Float32, (4, -1, 4))
